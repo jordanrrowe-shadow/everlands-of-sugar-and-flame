@@ -103,17 +103,22 @@ export class Game {
   // ───────── saving ─────────
   hasSave() { try { return !!localStorage.getItem(KEY); } catch { return false; } }
   save() { if (this.busy || !this.started) return; const p = this.player; this.S.pos = this.riding ? null : this.zone ? [this.zone.back[0], this.zone.back[1], this.camYaw] : [p.x, p.z, this.camYaw]; try { localStorage.setItem(KEY, JSON.stringify(this.S)); } catch { /* private mode */ } }
-  load() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.ch) { this.S = Object.assign(this.blank(), s); return true; } } catch { /* ignore */ } return false; }
+  load() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.ch) { this.S = Object.assign(this.blank(), s); if (s.sweets === undefined) this.S.sweets = s.sparks || 0; return true; } } catch { /* ignore */ } return false; }
   erase() { try { localStorage.removeItem(KEY); } catch { /* ignore */ } }
   applyOptions() { this.sound.setOn(this.S.opt.sound); this.save(); }
 
   // ───────── start / chapters ─────────
   async begin(fresh, ready) {
     this.sound.unlock();
-    if (!fresh && this.load()) { this.started = true; this.sound.setOn(this.S.opt.sound); await this.enterWorld(this.S.world, this.S.time); this.lastStep = this.curStep(); const sp = this.S.pos || this.W.P[this.chapter.spawn] || [0, 0]; this.place(sp[0], sp[1]); if (sp[2] !== undefined) this.camYaw = sp[2]; this.refresh(); UI.playUI(true); this.paused = false; this.showGoal(); ready?.(); await UI.fade(false); try { await this.interlude(this.S.ch - 1, true); } catch (e) { window.__oops?.('interlude: ' + (e?.message || e)); UI.fade(false); } if (!this.S.vis.wardrobeSeen && (this.S.sparks || 0) >= 6) { this.S.vis.wardrobeSeen = 1; UI.tip(this.S.world === 'sugar' ? 'You have sweets enough for a new dress. Madame Praline is taking orders outside her shop.' : 'You have cinders enough for a new gown. The palace seamstress has set up in the market, by Master Orin.', 9); } }
+    if (!fresh && this.load()) { this.started = true; this.sound.setOn(this.S.opt.sound); await this.enterWorld(this.S.world, this.S.time); this.lastStep = this.curStep(); const sp = this.S.pos || this.W.P[this.chapter.spawn] || [0, 0]; this.place(sp[0], sp[1]); if (sp[2] !== undefined) this.camYaw = sp[2]; this.refresh(); UI.playUI(true); this.paused = false; this.showGoal(); ready?.(); await UI.fade(false); try { await this.interlude(this.S.ch - 1, true); } catch (e) { window.__oops?.('interlude: ' + (e?.message || e)); UI.fade(false); } if (!this.S.vis.wardrobeSeen && (this.S.world === 'sugar' ? this.S.sweets || 0 : this.S.sparks || 0) >= 6) { this.S.vis.wardrobeSeen = 1; UI.tip(this.S.world === 'sugar' ? 'You have sweets enough for a new dress. Madame Praline is taking orders outside her shop.' : 'You have cinders enough for a new gown. The palace seamstress has set up in the market, by Master Orin.', 9); } }
     else { const opt = this.S.opt; this.S = this.blank(); this.S.opt = opt; this.started = true; await this.startChapter(1); }
   }
   baseline(n) { const f = {}, it = {}; if (n >= 3) it.whistle = 1; if (n === 3) it.spyglass = 1; if (n >= 11 && n <= 14) it.stillbloom = 1; if (n >= 3) f.cape = 1; if (n >= 5 && n <= 12) f.coat = 1; if (n >= 13) f.coatOff = 1; if (n >= 8 && n <= 10) f.rideSugar = 1; return [f, it]; }
+  // Two purses: cinders are won in Emberland and spent at the palace seamstress; sweets are won in Sugarland and spent at Madame Praline's.
+  earn(n, world = this.S.world) { const k = world === 'sugar' ? 'sweets' : 'sparks'; this.S[k] = (this.S[k] || 0) + n; return this.S[k]; }
+  coin(n, world = this.S.world) { return world === 'sugar' ? (n === 1 ? 'sweet' : 'sweets') : n === 1 ? 'cinder' : 'cinders'; }
+  purse() { return `${this.S.sweets || 0} sweets · ${this.S.sparks || 0} cinders`; }
+  kimInTira() { const V = this.S.vis; return !!V.kimTira && (V.worn?.kim === 'tira' || (!V.worn?.kim && this.S.opt.tira !== false)); }
   async startChapter(n) {
     this.busy++; this.paused = true; await UI.fade(true); UI.closeDialog();
     const S = this.S, ch = this.chapters[n - 1]; S.ch = n; S.max = Math.max(S.max, n); [S.flags, S.items] = this.baseline(n); S.leads = []; { const keep = {}; for (const k of Object.keys(S.vis || {})) if (/^(gowns|worn|kimTira|wardrobeSeen|wisps|cinderMet|il\d+)$/.test(k)) keep[k] = S.vis[k]; S.vis = keep; } S.hp = 3; this.tmp = {}; this.inside.clear(); this.mode = null; this.inv = 0;
@@ -170,7 +175,7 @@ export class Game {
   cond(c) { if (c === undefined || c === null) return true; if (typeof c === 'string') return c[0] === '!' ? !this.f[c.slice(1)] : !!this.f[c]; if (Array.isArray(c)) return c.every((x) => this.cond(x)); return !!c(this.f, this); }
   look(id) {
     const f = this.f, L = { ...CAST[id] };
-    if (id === 'kim' && this.S.vis.kimTira && this.S.opt.tira !== false) L.tiraFit = 1;
+    if (id === 'kim' && this.kimInTira()) L.tiraFit = 1;
     { const wd = WARDROBE[id], g = wd && wd.gowns.find((x) => x.id === this.S.vis.worn?.[id]); if (g && !L.tiraFit && !L.collar) L.dye = g.dye; }
     if (id === 'amber') { if (f.coat && !f.coatOff) Object.assign(L, { top: 0xfff1d6, skirt: 0xfbe6c2, trim: 0xe9b949, collar: 0xffffff, cape: 0, sleeve: 0xfff1d6 }); if (!f.cape || f.c17_cape || this.S.opt.cape === false) L.cape = 0; }
     if (id === 'kim') { L.tira = 1; if (f.c17_cape) L.cape = 0xa3182c; }
@@ -354,12 +359,12 @@ export class Game {
   castBolt(src) {
     const p = src || this.player, kim = src ? true : p.who === 'kim';
     if (!src && !this.fireOK()) { if (this.S.world !== 'sea' && !this.riding && this.t - (this.noFireT ?? -9) > 8) { this.noFireT = this.t; this.bark([p.who === 'kim' ? 'Kim' : 'Amber', p.who === 'kim' ? 'I wouldn’t know how.' : 'Not here. Not yet.']); } return; }
-    const range = kim ? 14 : 26 + Math.min(12, (this.S.sparks || 0) / 4); let yaw = this.camYaw, best = null, bd = range, ty = p.y + 1.25;
+    const range = kim ? 14 : 26 + Math.min(12, ((this.S.sparks || 0) + (this.S.sweets || 0)) / 4); let yaw = this.camYaw, best = null, bd = range, ty = p.y + 1.25;
     const consider = (x, z, y) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d < bd && d > 0.5 && Math.abs(wrap(Math.atan2(dx, dz) - this.camYaw)) < 0.55) { bd = d; best = [dx, dz]; ty = y; } };
     for (const b of this.breaks) consider(b.x, b.z, b.mesh.position.y + 0.5);
     for (const t of this.things) if (t.def.flame && !t.def.self && this.W.P[t.def.at]) { const q = this.W.P[t.def.at]; consider(q[0], q[1], this.H(q[0], q[1]) + 1.6); }
     if (best) yaw = Math.atan2(best[0], best[1]); if (!src) p.tyaw = p.yaw = yaw; else p.yaw = yaw;
-    const m = new THREE.Group(), sc = kim ? 0.24 : 0.42 + Math.min(0.16, (this.S.sparks || 0) / 200), lay = (geo, col, k, op, sx, sy, sz, z, add) => { const q = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), transparent: true, opacity: op, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false })); q.scale.set(sx, sy, sz); q.position.z = z; if (geo === GEO.cone) q.rotation.x = -Math.PI / 2; m.add(q); return q; };
+    const m = new THREE.Group(), sc = kim ? 0.24 : 0.42 + Math.min(0.16, ((this.S.sparks || 0) + (this.S.sweets || 0)) / 200), lay = (geo, col, k, op, sx, sy, sz, z, add) => { const q = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), transparent: true, opacity: op, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false })); q.scale.set(sx, sy, sz); q.position.z = z; if (geo === GEO.cone) q.rotation.x = -Math.PI / 2; m.add(q); return q; };
     // a fireball: white-hot heart, a yellow body, and orange and red tongues streaming out behind it
     lay(GEO.cone, kim ? 0xc02a78 : 0xc81e06, 1, 0.8, 1.7, 5.2, 1.7, -2.2); lay(GEO.sph, kim ? 0xe04a90 : 0xe83a0a, 1, 0.85, 1.5, 1.5, 1.7, -0.25); lay(GEO.cone, kim ? 0xff6aa8 : 0xff7a10, 1.15, 0.9, 1.15, 3.6, 1.15, -1.5); lay(GEO.sph, kim ? 0xff8ac0 : 0xff9a14, 1.2, 0.95, 1.05, 1.05, 1.2, -0.1); lay(GEO.sph, kim ? 0xffd0e8 : 0xffe060, 1.6, 1, 0.68, 0.68, 0.74, 0.08); lay(GEO.sph, 0xffffff, 2.6, 0.9, 0.36, 0.36, 0.36, 0.16, 1);
     m.scale.setScalar(sc); m.rotation.y = yaw;
@@ -376,9 +381,9 @@ export class Game {
     const i = this.breaks.indexOf(b); if (i < 0) return; this.breaks.splice(i, 1); this.scene.remove(b.mesh); const y = b.mesh.position.y + 0.5;
     const col = { bramble: 0xff7a20, crate: 0xffb050, wisp: 0x8a8088, crystal: 0xffd0e8, jelly: 0xffe0a0, puff: 0xe8f6ff }[b.kind]; this.puff(b.x, y, b.z, col, 34, 1.4, 3.2, 1.3); this.puff(b.x, y, b.z, 0xffe9a0, 10, 0.6, 5, 0.9); this.sound.sfx('lit'); this.sound.tone(b.fl ? 880 : 180, 0.3, b.fl ? 'sine' : 'square', 0.07, b.fl ? 1760 : 70);
     if (b.kind === 'wisp' && !this.playS) { const V = this.S.vis, k = (V.wisps = (V.wisps || 0) + 1), streak = this.t - (this.wispT ?? -99) < 7 ? (this.wispN = (this.wispN || 1) + 1) : (this.wispN = 1); this.wispT = this.t;
-      if (streak >= 2) { this.S.sparks = (this.S.sparks || 0) + 1; this.toast(`${streak} wisps in a row! +1 cinder`); }
-      if (k % 5 === 0) { this.S.sparks = (this.S.sparks || 0) + 3; this.sound.sfx('chapter'); setTimeout(() => UI.tip(`${k} smoke wisps burned. The Wildflame keepers send a bounty: +3 cinders. Wisps gather thickest on the east rampart.`, 7), 900); } }
-    const n = (this.S.sparks = (this.S.sparks || 0) + 1); if (n === 1) UI.tip('A cinder! Your flame grows as you gather them. The count is in your journal.', 6); else if (n % 10 === 0) { UI.tip(`${n} cinders. Your flame burns brighter and reaches farther.`, 5); this.sound.sfx('chime'); }
+      if (streak >= 2) { this.earn(1); this.toast(`${streak} wisps in a row! +1 ${this.coin(1)}`); }
+      if (k % 5 === 0) { this.earn(3); this.sound.sfx('chapter'); setTimeout(() => UI.tip(`${k} smoke wisps burned. The Wildflame keepers send a bounty: +3 ${this.coin(3)}. Wisps gather thickest on the east rampart.`, 7), 900); } }
+    const sw = this.S.world === 'sugar', n = this.earn(1); if (n === 1) UI.tip(sw ? 'A sweet! Sugarland pays in sweets: spend them on dresses at Madame Praline’s. The count is in your journal.' : 'A cinder! Emberland pays in cinders: spend them at the palace seamstress. The count is in your journal.', 7); else if (n % 10 === 0) { UI.tip(`${n} ${this.coin(n)}. Your flame burns brighter and reaches farther.`, 5); this.sound.sfx('chime'); }
   }
   // Three flames of health. Wisps and puffs fight back; fire meditation rekindles what is lost.
   hurt(from) {
@@ -442,8 +447,8 @@ export class Game {
       { const ring = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.5, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd24a).multiplyScalar(1.6), transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.09; g.add(ring); g.userData.ring = ring; } g.position.set(x, y, z); g.userData.star = st; W.playMarks.add(g); W.circles.push([x, z, 0.3]); } W.group.add(W.playMarks); }
   async play(s) {
     UI.closeDialog(); const res = await this['play_' + s.id](s), best = (this.S.best ||= {}); this.mode = null; this.playS = null; UI.setTimer(null); UI.controlsVisible(false);
-    if (!res) return; const old = best[s.id], better = old === undefined || res.score > old; if (better) best[s.id] = res.score; const gain = Math.max(1, Math.round(res.cinders || 1)); this.S.sparks = (this.S.sparks || 0) + gain; this.sound.sfx('chapter');
-    await UI.say('', `${res.text} ${better && old !== undefined ? 'A new best!' : old !== undefined ? 'Your best: ' + res.fmt(old) + '.' : ''} (+${gain} cinder${gain > 1 ? 's' : ''})`);
+    if (!res) return; const old = best[s.id], better = old === undefined || res.score > old; if (better) best[s.id] = res.score; const gain = Math.max(1, Math.round(res.cinders || 1)); this.earn(gain); this.sound.sfx('chapter');
+    await UI.say('', `${res.text} ${better && old !== undefined ? 'A new best!' : old !== undefined ? 'Your best: ' + res.fmt(old) + '.' : ''} (+${gain} ${this.coin(gain)})`);
   }
   // run about collecting glowing things before the time runs out
   collectGame({ items, time, label, color = 0xffd24a, reach = 1.7, onGet, keepMode }) {
@@ -519,24 +524,30 @@ export class Game {
     return { score: r.got * 100 + Math.round(Math.max(0, r.left)), cinders: r.got / 2, fmt: (v) => Math.floor(v / 100) + ' doorsteps', text: r.got >= 8 ? `All eight delivered warm, with ${Math.round(r.left)} seconds in hand.` : `${r.got} of 8 boxes delivered.` }; }
   // A side quest: gather the finishing touches for the tiramisu dress Madame Praline has made to match Tira. Kim keeps the outfit.
   // The dressmaker: spend cinders on a gown in a new colour, or change into one you own.
-  async play_wardrobe(s) { const Wd = WARDROBE[s.who], V = this.S.vis, own = (V.gowns ||= {}), worn = (V.worn ||= {}), K = Wd.keeper, word = this.W.name === 'sugar' ? 'sweets' : 'cinders';
-    V.wardrobeSeen = 1; await UI.say(K, s.who === 'kim' ? 'A dress in every flavour, dear. Bring me cinders from your games and I shall cut the cloth myself.' : 'Highness. I have bolts in every colour the dye-houses make. A few cinders from your flame, and one is yours.');
-    for (;;) { const n = this.S.sparks || 0, opts = [{ t: `Wear ${Wd.base}` + (!worn[s.who] ? ' (wearing)' : '') }, ...Wd.gowns.map((g) => ({ t: own[g.id] ? `Wear ${g.name}` + (worn[s.who] === g.id ? ' (wearing)' : '') : g.earn ? `${g.name} · ${g.how}` : `${g.name} · ${g.cost} ${word}` + (n < g.cost ? ' (not yet)' : '') })), { t: 'That is all, thank you.', cls: 'exit' }];
-      const i = await UI.choose(opts, `${Wd.who}’s wardrobe · you have ${n} ${word}`); if (i === opts.length - 1) break;
-      if (i === 0) { delete worn[s.who]; this.refresh(); this.sound.sfx('page'); continue; } const g = Wd.gowns[i - 1];
+  async play_wardrobe(s) { const Wd = WARDROBE[s.who], V = this.S.vis, own = (V.gowns ||= {}), worn = (V.worn ||= {}), K = Wd.keeper, word = s.who === 'kim' ? 'sweets' : 'cinders';
+    V.wardrobeSeen = 1; await UI.say(K, s.who === 'kim' ? 'A dress in every flavour, dear. Bring me sweets from your games and I shall cut the cloth myself.' : 'Highness. I have bolts in every colour the dye-houses make. A few cinders from your flame, and one is yours.');
+    const cur = s.who === 'kim' ? 'sweets' : 'sparks', tira = s.who === 'kim' && V.kimTira, wearing = () => (s.who === 'kim' && this.kimInTira() ? 'tira' : worn[s.who] === 'tira' ? null : worn[s.who] || null);
+    for (;;) { const n = this.S[cur] || 0, now = wearing(), tag = (id) => (now === id ? ' (wearing)' : ''), list = [{ t: `Wear ${Wd.base}` + tag(null), go: 'base' }];
+      if (tira) list.push({ t: 'Wear the Tiramisu dress' + tag('tira'), go: 'tira' });
+      for (const g of Wd.gowns) list.push({ g, t: own[g.id] ? `Wear ${g.name}` + tag(g.id) : g.earn ? `${g.name} · ${g.how}` : `${g.name} · ${g.cost} ${word}` + (n < g.cost ? ' (not yet)' : '') });
+      list.push({ t: 'That is all, thank you.', cls: 'exit', go: 'exit' });
+      const pick = list[await UI.choose(list, `${Wd.who}’s wardrobe · you have ${this.purse()} · ${s.who === 'kim' ? 'Madame Praline takes sweets' : 'the seamstress takes cinders'}`)]; if (pick.go === 'exit') break;
+      if (pick.go === 'base') { delete worn[s.who]; if (s.who === 'kim') this.S.opt.tira = false; this.refresh(); this.sound.sfx('page'); continue; }
+      if (pick.go === 'tira') { worn.kim = 'tira'; this.S.opt.tira = true; this.refresh(); this.sound.sfx('ring'); continue; }
+      const g = pick.g;
       if (!own[g.id] && g.earn) { await UI.say(K, `That one cannot be bought. It is given to whoever can ${g.how}, after dark.`); continue; }
-      if (!own[g.id]) { if (n < g.cost) { await UI.say(K, `${g.name} wants ${g.cost}, and you have ${n}. Play a game or two and come back.`); continue; } this.S.sparks = n - g.cost; own[g.id] = 1; this.sound.sfx('chapter'); await UI.say(K, s.who === 'kim' ? 'Arms out. There! It might have been made for you. It was.' : 'It becomes you, Highness. Turn. Yes.'); }
-      worn[s.who] = g.id; this.refresh(); this.sound.sfx('ring'); }
+      if (!own[g.id]) { if (n < g.cost) { await UI.say(K, `${g.name} wants ${g.cost} ${word}, and you have ${n}. ${s.who === 'kim' ? 'Sweets are won in Sugarland’s games.' : 'Cinders are won in Emberland’s games.'} Play a game or two and come back.`); continue; } this.S[cur] = n - g.cost; own[g.id] = 1; this.sound.sfx('chapter'); await UI.say(K, s.who === 'kim' ? 'Arms out. There! It might have been made for you. It was.' : 'It becomes you, Highness. Turn. Yes.'); }
+      worn[s.who] = g.id; if (s.who === 'kim') this.S.opt.tira = false; this.refresh(); this.sound.sfx('ring'); }
     UI.closeDialog(); this.save(); return null; }
   async play_outfit(s) { const W = this.W, V = this.S.vis, P = 'Madame Praline', pts = [[-7, 30], [9, 42], [-13, 7], [24, 3], [5, 33], [-2, 22]];
-    if (V.kimTira) { await UI.say(P, 'It suits her, and I do not say that lightly. Wear it or do not, dear; a good dress keeps.'); this.S.opt.tira = this.S.opt.tira === false; this.refresh(); await UI.say('', this.S.opt.tira === false ? 'Kim changes back into her pink dress.' : 'Kim puts the tiramisu dress back on.'); this.save(); return null; }
+    if (V.kimTira) return this.play_wardrobe({ who: 'kim' });
     await UI.say(P, 'Not a word to anyone. I have made Kimbrûlée a dress to match that creature of hers: cream ruffles, a dusting of cocoa, and a hat like a caramel flower.');
     await UI.say(P, 'It wants six finishing touches and I cannot leave the shop. Maroon ribbon, cocoa, brûlée sugar, gold beads, a satchel buckle and bootlaces. They are waiting about the village. Ninety seconds, before the cream sets.');
     this.asOverride = 'kim'; this.refresh(); this.place(s.at[0], s.at[1] + 2);
     const r = await this.collectGame({ items: pts.map(([x, z]) => [x, W.height(x, z) + 1.1, z]), time: 90, label: 'Finishing touches', color: 0xc98a4a, reach: 2.2 });
-    if (r.got >= pts.length) { V.kimTira = 1; this.S.opt.tira = true; } this.asOverride = null; this.refresh(); this.place(s.at[0], s.at[1] + 2);
+    if (r.got >= pts.length) { V.kimTira = 1; this.S.opt.tira = true; (V.worn ||= {}).kim = 'tira'; } this.asOverride = null; this.refresh(); this.place(s.at[0], s.at[1] + 2);
     if (V.kimTira) { await UI.say(P, 'Arms out. There. Oh, look at the pair of you.'); await UI.say('Kim', 'Tira, we match! We actually match!'); this.save(); }
-    return { score: r.got * 100 + Math.round(Math.max(0, r.left)), cinders: r.got / 2, fmt: (v) => Math.floor(v / 100) + ' pieces', text: r.got >= pts.length ? 'Kim has a new outfit: the Tira dress. Visit Madame Praline’s marker again to change back and forth.' : `${r.got} of ${pts.length} finishing touches found. Madame Praline needs all six.` }; }
+    return { score: r.got * 100 + Math.round(Math.max(0, r.left)), cinders: r.got / 2, fmt: (v) => Math.floor(v / 100) + ' pieces', text: r.got >= pts.length ? 'Kim has a new outfit: the Tira dress. Change between it and her other dresses at Madame Praline’s rail.' : `${r.got} of ${pts.length} finishing touches found. Madame Praline needs all six.` }; }
   // "Meanwhile, Kim…": a short errand played as Kim between two Sugarland days.
   async interlude(n, back) { const I = INTERLUDES[n], W = this.W; if (!I || this.S.vis['il' + n] || W.name !== 'sugar' || this.zone || this.riding || navigator.webdriver && !window.__interludes) return; this.S.vis['il' + n] = 1; this.busy++; const home = back && [this.player.x, this.player.z, this.camYaw]; let rubyWas = null;
     try { await UI.fade(true, 'Meanwhile… ' + I.title, true); if (this.riding) this.unride(I.at, true); this.asOverride = 'kim'; this.refresh(); this.place(I.at[0], I.at[1]); this.faceCam(); if (I.ruby && W.P[I.ruby]) { const r = this.ruby; rubyWas = { at: this.rubyAt, x: r.x, y: r.y, z: r.z, yaw: r.yaw, state: r.state, vis: r.model.visible }; this.rubyAt = W.P[I.ruby]; this.rubyRest(W.P[I.ruby]); } UI.setGoal('Meanwhile, Kim…', I.title, true); await UI.fade(false);
@@ -620,10 +631,10 @@ export class Game {
   nightNow() { return this.S.time === 'night' || this.S.time === 'dusk'; }
   markTorches() { const W = this.W; if (!W.torches || W.torchGroup) return; W.torchGroup = new THREE.Group(); const tex = this.softTex(), sp = (c, k) => new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: new THREE.Color(c).multiplyScalar(k), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); for (const t of W.torches) { t.m = new THREE.Group(); t.m.position.set(t.x, t.y - (t.pink ? 0.02 : 0.12), t.z); const halo = sp(t.pink ? 0xff8ab8 : 0xff8a20, 1.1), core = sp(t.pink ? 0xffe0f0 : 0xffe9a0, 2); halo.scale.setScalar(1.7); core.scale.set(0.42, 0.56, 1); t.m.add(halo, core); t.m.visible = false; W.torchGroup.add(t.m); } W.group.add(W.torchGroup); }
   nearTorch(r = 4.4) { const p = this.player; let best = null, bd = r; if (!this.nightNow()) return null; for (const t of this.W.torches || []) { if (t.lit) continue; const d = Math.hypot(p.x - t.x, p.z - t.z); if (d < bd) { bd = d; best = t; } } return best; }
-  lightTorch(t) { t.lit = true; this.sound.sfx('lit'); this.fireFx(t.x, t.y + 0.3, t.z, !!t.pink, 22, 0.7, 2.4, 0.8, 1.8); this.puff(t.x, t.y + 0.5, t.z, t.pink ? 0xff8ab8 : 0xffb030, 18, 0.5, 2.2); const all = this.W.torches, n = all.filter((x) => x.lit).length, need = Math.min(20, all.length); this.S.sparks = (this.S.sparks || 0) + 1;
-    if (n === need) { this.S.sparks += 6; this.sound.sfx('chapter'); const who = this.W.name === 'ember' ? 'amber' : 'kim', g = WARDROBE[who].gowns.find((x) => x.earn === this.W.name), V = this.S.vis, had = V.gowns?.[g.id]; (V.gowns ||= {})[g.id] = 1; if (this.player.who === who || this.comp?.id === who) { (V.worn ||= {})[who] = g.id; this.refresh(); }
+  lightTorch(t) { t.lit = true; this.sound.sfx('lit'); this.fireFx(t.x, t.y + 0.3, t.z, !!t.pink, 22, 0.7, 2.4, 0.8, 1.8); this.puff(t.x, t.y + 0.5, t.z, t.pink ? 0xff8ab8 : 0xffb030, 18, 0.5, 2.2); const all = this.W.torches, n = all.filter((x) => x.lit).length, need = Math.min(20, all.length); this.earn(1);
+    if (n === need) { this.earn(6); this.sound.sfx('chapter'); const who = this.W.name === 'ember' ? 'amber' : 'kim', g = WARDROBE[who].gowns.find((x) => x.earn === this.W.name), V = this.S.vis, had = V.gowns?.[g.id]; (V.gowns ||= {})[g.id] = 1; if (this.player.who === who || this.comp?.id === who) { (V.worn ||= {})[who] = g.id; this.refresh(); }
       for (const q of all) this.fireFx(q.x, q.y + 0.2, q.z, !!q.pink, 16, 0.8, 3.5, 1.2, 2); this.shake = 0.3;
-      UI.tip(`Twenty lamps burning in ${this.W.name === 'ember' ? 'Emberland' : 'Sugarland'}, and the whole night glows. +6 cinders` + (had ? '.' : `, and a gown no one can buy: ${g.name}. Change it at the dressmaker's rail.`), 11); this.save(); } else if (n < need) UI.tip(`Lamp lit: ${n} of ${need}.`, 2.5); }
+      UI.tip(`Twenty lamps burning in ${this.W.name === 'ember' ? 'Emberland' : 'Sugarland'}, and the whole night glows. +6 ${this.coin(6)}` + (had ? '.' : `, and a gown no one can buy: ${g.name}. Change it at the dressmaker's rail.`), 11); this.save(); } else if (n < need) UI.tip(`Lamp lit: ${n} of ${need}.`, 2.5); }
   updateTorches(dt) { const W = this.W; if (!W.torches) return; const night = this.nightNow(); if (night && !this.f.tipTorch && this.fireOK() && this.nearTorch(9)) { this.f.tipTorch = 1; UI.tip('An unlit torch. Stand beside it and hold ✦ to light it. There are more along the lanes.', 8); }
     for (const t of W.torches) { if (!t.m) continue; t.m.visible = t.lit && night; if (t.m.visible) { const s = 1 + Math.sin(this.t * 11 + t.x) * 0.1 + Math.sin(this.t * 23 + t.z) * 0.05; t.m.children[0].scale.setScalar(1.7 * s); t.m.children[1].scale.set(0.42 * s, 0.56 * (2 - s), 1); } } }
   poseNpc(n) { // small stagings: the king lies in his bed, the dancers actually dance
@@ -775,7 +786,7 @@ export class Game {
     // people
     for (const n of this.npcs) { const d = Math.hypot(p.x - n.x, p.z - n.z); if (d < 7 && !this.riding && n.id !== 'warden1' && n.id !== 'warden2') n.tyaw = Math.atan2(p.x - n.x, p.z - n.z); n.yaw += wrap((n.tyaw ?? n.yaw) - n.yaw) * Math.min(1, dt * 5); n.model.rotation.y = n.yaw; this.poseNpc(n); n.model.visible = d < 110; if (d < 55) { n.model.userData.pose = this.busy && d < 6 ? 'talk' : null; animPerson(n.model, dt, !!n.walk); } }
     if (this.comp) this.updateComp(dt);
-    this.updateRuby(dt); this.updateFire(dt); this.updateTorches(dt); this.updateLamps(dt); this.updateWeather(dt); this.updatePin(dt); this.updateLife(dt); if ((this.mapT = (this.mapT || 0) - dt) <= 0) { this.mapT = 0.12; discover(this, dt); const mc = document.getElementById('mini'); mc.style.display = this.zone || this.W.sea ? 'none' : ''; if (!this.zone && !this.W.sea) drawMini(mc, this); } this.updateSound(dt, mx, my); this.updateTira(dt); this.updateCinder(dt); this.updateHint(dt);
+    this.updateRuby(dt); this.updateFire(dt); this.updateTorches(dt); this.updateLamps(dt); this.updateWeather(dt); this.updatePin(dt); this.updateLife(dt); if ((this.mapT = (this.mapT || 0) - dt) <= 0) { this.mapT = 0.12; discover(this, dt); const mc = document.getElementById('mini'); mc.style.display = this.zone || this.W.sea ? 'none' : ''; if (!this.zone && !this.W.sea) drawMini(mc, this); } this.updateSound(dt, mx, my); this.updateTira(dt); this.updateCinder(dt); this.updateHint(dt); { const sw = this.S.world === 'sugar'; UI.setPurse(sw ? this.S.sweets || 0 : this.S.sparks || 0, sw, !this.W.sea && !this.inCut); }
     for (const t of this.things) if (t.prop) t.prop.rotation.y += dt * (t.def.prop === 'turtle' || t.def.prop === 'cat' ? 0 : 1.2);
     for (const [, m] of this.lits) { const s = 1 + Math.sin(this.t * 9 + m.position.x) * 0.15; m.scale.y = (m.scale.x < 0.5 ? 0.8 : 1.3) * s; }
     for (let i = this.sparks.length - 1; i >= 0; i--) { const m = this.sparks[i], u = m.userData, a = m.geometry.attributes.position; u.age += dt; for (let j = 0; j < a.count; j++) a.setXYZ(j, a.getX(j) + u.vel[j * 3] * dt, a.getY(j) + u.vel[j * 3 + 1] * dt, a.getZ(j) + u.vel[j * 3 + 2] * dt); a.needsUpdate = true; m.material.opacity = 0.9 * (1 - u.age / u.life); if (u.c1) { const k = Math.min(1, u.age / u.life); m.material.color.lerpColors(u.c1, u.c2, Math.min(1, k * 1.5)); m.material.size = u.sz * (1 - 0.55 * k); } if (u.age > u.life) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); this.sparks.splice(i, 1); } }

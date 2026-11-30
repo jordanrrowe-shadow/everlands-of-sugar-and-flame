@@ -91,6 +91,11 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 
 #hearts { display: flex; gap: 3px; background: #2a1018cc; border: 1.5px solid var(--gold); border-radius: 14px; padding: 6px 9px; align-self: flex-start; }
 #hearts i { width: 16px; height: 22px; display: block; background: radial-gradient(circle at 50% 70%, #fff3b0 0 18%, #ffb030 40%, #ff5a20 75%); border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%; clip-path: polygon(50% 0, 78% 34%, 100% 66%, 82% 100%, 18% 100%, 0 66%, 22% 34%); transition: opacity .3s, filter .3s; }
+#purse { display: flex; align-items: center; gap: 6px; background: #2a1018cc; border: 1.5px solid var(--gold); border-radius: 14px; padding: 6px 11px 6px 8px; align-self: flex-start; color: #ffe9c8; font-size: 13px; letter-spacing: .04em; white-space: nowrap; }
+#purse b { font-size: 16px; color: #ffd27a; } #purse i { width: 15px; height: 15px; display: block; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff3b0, #ffb030 45%, #d8421a 85%); box-shadow: 0 0 6px #ff8a20; }
+#purse.sweet { background: #fff6eecc; border-color: #ff8ab0; color: #8a3a5a; } #purse.sweet b { color: #e8447a; } #purse.sweet i { border-radius: 4px; background: repeating-linear-gradient(45deg, #ff8ab0 0 3px, #fff 3px 6px); box-shadow: 0 0 5px #ffb6d2; transform: rotate(45deg) scale(.86); }
+#purse.bump { animation: purseBump .45s ease-out; } @keyframes purseBump { 30% { transform: scale(1.18); } }
+@media (max-height: 430px) { #purse span { display: none; } }
 #hearts i.off { opacity: .28; filter: grayscale(1); }
 #hearts.hurt { animation: pulse .5s; }
 #bMed { background: radial-gradient(circle at 35% 30%, #fff6d8, #ffc860); }

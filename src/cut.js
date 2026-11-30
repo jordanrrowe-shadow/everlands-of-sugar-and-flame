@@ -16,7 +16,7 @@ const CREATURES = [[/whistle/i, '/art/cut/item-whistle.webp', 'item'], [/\bRuby\
 const creatureIn = (line) => CREATURES.find(([re]) => re.test(line));
 const rubyMood = (line) => (/laugh|pleased|delight|happy|purr|warm|nuzzl|press/i.test(line) ? 'happy' : /look|tilt|sniff|watch|curious|blink|peer|eye/i.test(line) ? 'curious' : 'soft');
 // Amber's portraits follow what she is wearing (the cream coat), and Kim's follow her tiramisu outfit once she has it.
-const art = (c, mood, G) => `/art/cut/${c === 'amber' && G?.f?.coat && !G.f.coatOff ? 'amber-coat' : c === 'kim' && G?.S?.vis?.kimTira && G.S.opt.tira !== false ? 'kim-tira' : c}-${mood}.webp`;
+const art = (c, mood, G) => `/art/cut/${c === 'amber' && G?.f?.coat && !G.f.coatOff ? 'amber-coat' : c === 'kim' && G?.kimInTira?.() ? 'kim-tira' : c}-${mood}.webp`;
 export function preloadCut(list, G) { for (const n of list) { if (n?.bg) new Image().src = `/art/cut/bg-${n.bg}.jpg`; for (const k of [...CAST, 'tira']) if (n?.[k]) new Image().src = art(k, n[k], G); } }
 export async function playCut(list, G) {
   const box = $('cut'), layers = [$('cutA'), $('cutB')], name = $('cutName'), text = $('cutText'); let top = 0, skip = false, next = null, typing = null;
